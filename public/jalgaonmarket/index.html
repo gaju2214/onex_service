@@ -46,7 +46,7 @@ canvas{display:block;width:100%;max-width:420px;aspect-ratio:9/16;height:auto;ma
 <header><div><h1>News reel maker</h1><p>Clip + voice-over + headline → branded reel in about a minute</p></div></header>
 <main>
 <section class="stage">
-<div class="tabs" role="tablist"><button class="tab on" id="mReel" type="button">Reel (video 9:16)</button><button class="tab" id="mPost" type="button">Post (photo 4:5)</button></div>
+<div class="tabs" role="tablist"><button class="tab on" id="mReel" type="button">Reel (video 9:16)</button><button class="tab" id="mSplit" type="button">Video + Photo (9:16)</button><button class="tab" id="mPost" type="button">Post (photo 4:5)</button></div>
 <canvas id="cv" width="1080" height="1920" aria-label="Reel preview"></canvas>
 <div id="postCtl" class="hide"><div class="row"><button class="btn go" id="savePost" type="button">⬇ Download image (JPG)</button></div><p id="postNote" style="color:var(--mut);font-size:14px">1080×1350, Instagram's 4:5 portrait post size.</p></div>
 <div id="reelCtl">
@@ -87,24 +87,25 @@ input[type=range]{width:100%;margin-top:8px;accent-color:var(--red)}
 <h2>Today's story</h2>
 <p>Change these for every video.</p>
 <div class="grid">
-<label data-m="post" class="full hide">Photo<input type="file" id="photoIn" accept="image/*"></label>
+<label data-m="post split" class="full hide">Photo<input type="file" id="photoIn" accept="image/*"></label>
 <label data-m="post" class="hide">Post style<select id="pStyle"><option value="breaking">Breaking news</option><option value="daily">Daily update</option></select></label>
-<label data-m="post" class="hide">Photo position (up / down)<input type="range" id="pPos" min="0" max="100" value="40"></label>
+<label data-m="post split" class="hide">Photo position (up / down)<input type="range" id="pPos" min="0" max="100" value="40"></label>
 <label data-m="post" class="full hide">Short detail line (optional)<textarea id="detail" style="min-height:60px">दुपारी तीन वाजेपासून शहरात जोरदार पाऊस, नागरिकांनी सतर्क राहावे</textarea></label>
-<label data-m="reel" class="full">Video clip<input type="file" id="vidIn" accept="video/*"></label>
-<label data-m="reel" class="full">Voice-over / audio (optional)<input type="file" id="audIn" accept="audio/*,video/*"></label>
+<label data-m="reel split" class="full">Video clip<input type="file" id="vidIn" accept="video/*"></label>
+<label data-m="reel split" class="full">Voice-over / audio (optional)<input type="file" id="audIn" accept="audio/*,video/*"></label>
 <label class="full">Headline<textarea id="headline">जळगाव शहरात मुसळधार पाऊस, अनेक रस्त्यांवर पाणी साचले</textarea></label>
 <label>Place<input type="text" id="place" value="जळगाव"></label>
 <label>Date on the reel<input type="date" id="dateIn"></label>
 <label>Ticker line<input type="text" id="ticker" value="जळगाव जिल्ह्यातील प्रत्येक बातमी सर्वात आधी"></label>
-<label data-m="reel" class="chk"><input type="checkbox" id="breaking" checked> Breaking badge</label>
-<label data-m="reel" class="chk"><input type="checkbox" id="outro" checked> Follow card at end</label>
+<label data-m="reel split" class="chk"><input type="checkbox" id="breaking" checked> Breaking badge</label>
+<label data-m="reel split" class="chk"><input type="checkbox" id="outro" checked> Follow card at end</label>
 <label data-m="reel" class="full">Headline &amp; ticker position (up / down)<input type="range" id="rPos" min="0" max="100" value="76"></label>
+<label data-m="split" class="full hide">Headline position (up / down)<input type="range" id="sPos" min="0" max="100" value="50"></label>
 <label data-m="post" class="full hide">Headline panel position (up / down)<input type="range" id="pPanel" min="0" max="100" value="77"></label>
-<label data-m="reel">Clip framing<select id="fit"><option value="blur">Fit, blurred background (good for horizontal clips)</option><option value="cover">Fill the screen (crop)</option></select></label>
-<label data-m="reel">Length<select id="lenMode"><option value="auto">Voice-over length if added, else clip length</option><option value="video">Clip length</option></select></label>
-<label data-m="reel">Clip's own sound<input type="range" id="vVol" min="0" max="1" step="0.05" value="0.25"></label>
-<label data-m="reel">Voice-over volume<input type="range" id="aVol" min="0" max="1.5" step="0.05" value="1"></label>
+<label data-m="reel split">Clip framing<select id="fit"><option value="blur">Fit, blurred background (good for horizontal clips)</option><option value="cover">Fill the screen (crop)</option></select></label>
+<label data-m="reel split">Length<select id="lenMode"><option value="auto">Voice-over length if added, else clip length</option><option value="video">Clip length</option></select></label>
+<label data-m="reel split">Clip's own sound<input type="range" id="vVol" min="0" max="1" step="0.05" value="0.25"></label>
+<label data-m="reel split">Voice-over volume<input type="range" id="aVol" min="0" max="1.5" step="0.05" value="1"></label>
 </div>
 <p class="small">The headline above is a sample. Replace it with your story.</p>
 </div>
@@ -215,13 +216,58 @@ const tw=Math.max(200,ctx.measureText(ttxt).width);let off=-((tick*150)%tw);
 ctx.save();ctx.beginPath();ctx.rect(0,TY,W,TH);ctx.clip();for(let x=off;x<W;x+=tw)ctx.fillText(ttxt,x,TY+56);ctx.restore();
 ctx.fillStyle=c1;ctx.fillRect(0,TY,250,TH);ctx.fillStyle='#fff';ctx.font=F(800,40);ctx.textAlign='center';ctx.fillText($('place').value||'बातमी',125,TY+56);ctx.textAlign='left';
 ctx.restore();
+drawOutro(t,D);
+}
+
+function drawOutro(t,D){const c1=$('c1').value,c2=$('c2').value;
 // follow card at end
 if($('outro').checked&&D>5){const o=ease(t,D-2.6,.45);if(o>0){ctx.save();ctx.globalAlpha=o;ctx.fillStyle=c1;ctx.fillRect(0,0,W,H);
  drawLogo(W/2-220,480,440);ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font=F(800,76);ctx.fillText($('chName').value,W/2,1010);
  ctx.font=F(600,50);ctx.fillText($('followTxt').value,W/2,1110);
  ctx.font=F(800,56);const hw=ctx.measureText($('handle').value).width+80;ctx.fillStyle=c2;ctx.beginPath();ctx.roundRect(W/2-hw/2,1170,hw,96,48);ctx.fill();
- ctx.fillStyle='#111';ctx.fillText($('handle').value,W/2,1236);ctx.textAlign='left';ctx.restore()}}
-}
+ ctx.fillStyle='#111';ctx.fillText($('handle').value,W/2,1236);ctx.textAlign='left';ctx.restore()}}}
+
+// ---- video + photo (9:16): clip on top, headline in the middle, photo below
+function drawSplit(t,tick){
+const c1=$('c1').value,c2=$('c2').value,D=dur(),TH=84;
+ctx.textBaseline='alphabetic';ctx.textAlign='left';ctx.filter='none';
+ctx.fillStyle='#111';ctx.fillRect(0,0,W,H);
+// headline size decides the middle band, so measure it first
+let size=76,lines;const mw=W-112;
+do{ctx.font=F(800,size);lines=wrap($('headline').value||' ',mw);size-=4}while(lines.length>3&&size>44);
+size+=4;const lh=size*1.25,bandH=lines.length*lh+90,mid=760+4*$('sPos').value,top=Math.round(mid-(bandH+TH)/2),tickY=top+bandH,imgY=tickY+TH;
+// clip
+ctx.save();ctx.beginPath();ctx.rect(0,0,W,top);ctx.clip();
+if(hasVid&&vid.readyState>=2){const vw=vid.videoWidth,vh=vid.videoHeight;
+ if($('fit').value==='blur'){ctx.filter='blur(40px) brightness(.6)';fitImg(vid,vw,vh,-80,-80,W+160,top+160,true);ctx.filter='none';fitImg(vid,vw,vh,0,0,W,top,false)}
+ else fitImg(vid,vw,vh,0,0,W,top,true)}
+else{ctx.fillStyle='#2b2b2f';ctx.fillRect(0,0,W,top);ctx.fillStyle='rgba(255,255,255,.35)';ctx.font=F(600,54);ctx.textAlign='center';ctx.fillText('तुमचा व्हिडिओ इथे दिसेल',W/2,top/2+40);ctx.textAlign='left'}
+ctx.restore();
+// photo
+const ph=H-imgY;ctx.save();ctx.beginPath();ctx.rect(0,imgY,W,ph);ctx.clip();
+if(photo)fitImg(photo,photo.width,photo.height,0,imgY,W,ph,true,$('pPos').value/100);
+else{ctx.fillStyle='#1b1b1e';ctx.fillRect(0,imgY,W,ph);ctx.fillStyle='rgba(255,255,255,.35)';ctx.font=F(600,54);ctx.textAlign='center';ctx.fillText('तुमचा फोटो इथे दिसेल',W/2,imgY+ph/2);ctx.textAlign='left'}
+ctx.restore();
+// brand bar over the clip
+const g=ctx.createLinearGradient(0,0,0,320);g.addColorStop(0,'rgba(0,0,0,.75)');g.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=g;ctx.fillRect(0,0,W,320);
+drawLogo(44,50,170);
+ctx.fillStyle='#fff';ctx.font=F(800,58);ctx.fillText($('chName').value,244,128);
+ctx.font=F(600,36);ctx.fillStyle=c2;ctx.fillText(($('place').value?$('place').value+'  •  ':'')+today(),246,180);
+// headline band
+const hx=ease(t,.35,.55);ctx.fillStyle='#fff';ctx.fillRect(0,top,W,bandH);ctx.fillStyle=c1;ctx.fillRect(0,top,W,12);
+ctx.save();ctx.translate((1-hx)*-W,0);ctx.fillStyle='#111';ctx.font=F(800,size);ctx.textAlign='center';
+lines.forEach((l,i)=>ctx.fillText(l,W/2,top+52+size*.95+i*lh));ctx.restore();
+// breaking badge, sitting on the top edge of the band
+if($('breaking').checked){const txt=$('badgeTxt').value;ctx.font=F(800,42);const bw=ctx.measureText(txt).width+88,bx=(W-bw)/2;
+ ctx.save();ctx.globalAlpha=ease(t,.15,.4);ctx.fillStyle=c1;ctx.beginPath();ctx.roundRect(bx,top-36,bw,72,10);ctx.fill();
+ ctx.fillStyle='#fff';ctx.fillText(txt,bx+60,top+15);
+ ctx.globalAlpha*=.75+.25*Math.sin(tick*6);ctx.beginPath();ctx.arc(bx+34,top,9,0,Math.PI*2);ctx.fill();ctx.restore()}
+// ticker between headline and photo
+ctx.fillStyle=c2;ctx.fillRect(0,tickY,W,TH);
+const ttxt=$('ticker').value+'   •   '+$('handle').value+'   •   ';ctx.font=F(600,40);ctx.fillStyle='#111';
+const tw=Math.max(200,ctx.measureText(ttxt).width);
+ctx.save();ctx.beginPath();ctx.rect(0,tickY,W,TH);ctx.clip();for(let x=-((tick*150)%tw);x<W;x+=tw)ctx.fillText(ttxt,x,tickY+56);ctx.restore();
+drawOutro(t,D)}
 
 // ---- photo post (4:5)
 function drawPost(){const c1=$('c1').value,c2=$('c2').value,daily=$('pStyle').value==='daily',PH=Math.round(560+300*$('pPanel').value/100);
@@ -252,9 +298,10 @@ ctx.textAlign='right';ctx.font=F(800,34);ctx.fillStyle=daily?c1:c2;ctx.fillText(
 // ---- mode switch
 function setMode(m){if(exporting)return;if(playing)stopRun();mode=m;H=m==='post'?1350:1920;cv.height=H;cv.style.aspectRatio=m==='post'?'4/5':'9/16';
 $('mReel').classList.toggle('on',m==='reel');$('mPost').classList.toggle('on',m==='post');
-document.querySelectorAll('[data-m]').forEach(el=>el.classList.toggle('hide',el.dataset.m!==m));
-$('reelCtl').classList.toggle('hide',m!=='reel');$('postCtl').classList.toggle('hide',m!=='post');buildCaption()}
-$('mReel').onclick=()=>setMode('reel');$('mPost').onclick=()=>setMode('post');
+document.querySelectorAll('[data-m]').forEach(el=>el.classList.toggle('hide',!el.dataset.m.split(' ').includes(m)));
+$('mSplit').classList.toggle('on',m==='split');
+$('reelCtl').classList.toggle('hide',m==='post');$('postCtl').classList.toggle('hide',m!=='post');buildCaption()}
+$('mReel').onclick=()=>setMode('reel');$('mPost').onclick=()=>setMode('post');$('mSplit').onclick=()=>setMode('split');
 $('photoIn').onchange=e=>{const f=e.target.files[0];if(!f)return;const i=new Image();i.onload=()=>{photo=i};i.src=URL.createObjectURL(f)};
 $('savePost').onclick=()=>{saveFile(canvasBlob(),'news-post-'+today().replace(/\//g,'-')+'.jpg',$('postNote'))};
 
@@ -265,7 +312,7 @@ if(playing||exporting){t=now-t0;const D=dur();
  if(exporting)$('prog').style.width=Math.min(100,t/D*100)+'%';
  if(t>=D){stopRun();t=D}}
 else t=3;
-draw(t,now);requestAnimationFrame(frame)}
+(mode==='split'?drawSplit:draw)(t,now);requestAnimationFrame(frame)}
 
 async function startMedia(){graph();if(ac.state==='suspended')await ac.resume();vols();
 vid.loop=hasAud&&$('lenMode').value==='auto';
@@ -283,6 +330,7 @@ if(!hasVid&&!hasAud){status('Add a clip first.');return}
 graph();mon.gain.value=1;playing=true;$('playBtn').textContent='■ Stop';await startMedia().catch(e=>{status('Could not play: '+e.message);stopRun()})};
 
 $('exportBtn').onclick=async()=>{if(exporting||playing)return;if(!hasVid){status('Add a video clip first.');return}
+if(mode==='split'&&!photo){status('Add a photo first.');return}
 if(!window.MediaRecorder||!cv.captureStream){status('This browser cannot record video. Use Chrome on Android or a computer.');return}
 graph();mon.gain.value=0;
 const types=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm'];
