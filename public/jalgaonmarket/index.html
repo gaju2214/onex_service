@@ -95,6 +95,7 @@ input[type=range]{width:100%;margin-top:8px;accent-color:var(--red)}
 <label data-m="post" data-look="jm" class="chk full hide"><input type="checkbox" id="pFull"> Full-screen photo above the headline (no box)</label>
 <label data-m="split" data-look="jm" class="chk full hide"><input type="checkbox" id="sFull"> Full-screen photo below the headline (no box)</label>
 <label data-m="post" data-look="jm" class="full hide">Photo size (zoom out / in)<input type="range" id="pSize" min="40" max="160" value="100"></label>
+<label data-m="reel post split dual" data-look="jm" class="full">Headline section size (smaller / bigger)<input type="range" id="hSize" min="70" max="135" value="100"></label>
 <label data-m="reel post split dual" data-look="jm">Border thickness<input type="range" id="bdW" min="0" max="24" value="4"></label>
 <label data-m="reel post split dual" data-look="jm">Border colour<input type="color" id="bdC" value="#86AEF5"></label>
 <label data-m="post split" class="full hide">Photo<input type="file" id="photoIn" accept="image/*"></label>
@@ -328,6 +329,11 @@ drawOutro(t,D)}
 const jmOn=()=>$('look').value==='jm';
 function sparkle(cx,cy,r,col){ctx.fillStyle=col;ctx.beginPath();for(let i=0;i<8;i++){const a=i*Math.PI/4-Math.PI/2,q=i%2?r*.3:r;ctx[i?'lineTo':'moveTo'](cx+Math.cos(a)*q,cy+Math.sin(a)*q)}ctx.closePath();ctx.fill()}
 const onC=h=>{const n=parseInt(h.slice(1),16),l=((n>>16)*299+((n>>8)&255)*587+(n&255)*114)/1000;return l>150?'#111':'#fff'};
+// headline text that grows and shrinks with its section; at 100% it is the normal size
+function jmFit(cap,maxW,avail,f){let size=cap,lines;do{ctx.font=F(800,size);lines=wrap($('headline').value||' ',maxW);size-=4}while(lines.length>2&&size>cap*.5);size+=4;const s0=size,n0=lines.length;
+if(f>1){const max=f>=1.2?3:2;size=Math.round(cap*f);for(;;){ctx.font=F(800,size);lines=wrap($('headline').value||' ',maxW);if(size<=s0||(lines.length<=max&&lines.length*size*1.2<=avail*f))break;size-=4}}
+else if(f<1){size=Math.round(s0*f);ctx.font=F(800,size);lines=wrap($('headline').value||' ',maxW)}
+return {size,lines,s0,n0}}
 function jmBg(){let g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#146EEB');g.addColorStop(1,'#002A8C');ctx.fillStyle=g;ctx.fillRect(0,0,W,H)}
 function jmLockup(T,L){const cx=W/2,post=L.b<150;
 const la=ease(T,0,.4);ctx.save();ctx.globalAlpha=la;ctx.translate(0,(1-la)*-30);ctx.textAlign='center';
@@ -341,7 +347,7 @@ function jmFrame(x,y,w,h){const lw=+$('bdW').value;if(lw<=0)return;ctx.save();ct
 function jmRect(v,bx,by,bw,bh,pos,ext,sz){const k=Math.min(bw/v.videoWidth,bh/v.videoHeight)*sz,m=Math.min(1,W/(v.videoWidth*k),(bh+2*ext)/(v.videoHeight*k)),w=v.videoWidth*k*m,h=v.videoHeight*k*m;return [bx+(bw-w)/2,by-ext+(bh+2*ext-h)*pos,w,h]}
 function jmBox(bx,by,bw,bh,kind,empty,pos=.5,ext=0,sz=1){const isV=kind!=='photo',v=kind==='vid'?vid:vid2,ok=isV?(kind==='vid'?hasVid:hasVid2)&&v.readyState>=2:!!photo;
 let [rx,ry,rw,rh]=ok&&isV?jmRect(v,bx,by,bw,bh,pos,ext,sz):[bx,by,bw,bh];
-if(ok&&!isV&&sz!==1){const m=Math.min(sz,W/bw,540/bh);rw=bw*m;rh=bh*m;rx=bx+(bw-rw)/2;ry=by+(bh-rh)/2}
+if(ok&&!isV&&sz!==1){const m=Math.min(sz,W/bw,Math.max(540,bh)/bh);rw=bw*m;rh=bh*m;rx=bx+(bw-rw)/2;ry=by+(bh-rh)/2}
 ctx.save();ctx.beginPath();ctx.roundRect(rx,ry,rw,rh,Math.min(44,rw/2,rh/2));ctx.clip();ctx.fillStyle='#0A2158';ctx.fillRect(rx,ry,rw,rh);
 if(ok&&isV)ctx.drawImage(v,rx,ry,rw,rh);
 else if(ok)fitImg(photo,photo.width,photo.height,rx,ry,rw,rh,true,$('pPos').value/100);
@@ -355,14 +361,14 @@ function jmPill(cx,cy,T,tick,fs,h){const txt=$('pillTxt').value,pb=ease(T,.15,.3
 function drawJMSplit(t,tick){const c1=$('c1').value,RED=$('c2').value,NAVY='#06235A',cx=W/2,two=mode==='dual',D=dur();
 ctx.textBaseline='alphabetic';ctx.textAlign='left';ctx.filter='none';ctx.globalAlpha=1;jmBg();
 jmLockup(t,{b:112,tw:560,u:136,m:178,ms:46,tg:224,ts:32,st:[[950,92,30]]});
-let size=100,lines;do{ctx.font=F(800,size);lines=wrap($('headline').value||' ',940);size-=4}while(lines.length>2&&size>56);size+=4;
-const lh=size*1.2,bandH=lines.length*lh+96,top=770+($('sPos').value-50)*2,by2=top+bandH+50,fullB=!two&&$('sFull').checked&&!!photo;
+const f=$('hSize').value/100,{size,lines,s0,n0}=jmFit(100,940,240,f);
+const lh=size*1.2,bandH=Math.round(lines.length*lh+96*f),top=Math.round(770+($('sPos').value-50)*2-(bandH-(n0*s0*1.2+96))/2),by2=top+bandH+50,fullB=!two&&$('sFull').checked&&!!photo;
 if(fullB){const y0=top+bandH-20;ctx.save();ctx.beginPath();ctx.rect(0,y0,W,H-y0);ctx.clip();fitImg(photo,photo.width,photo.height,0,y0,W,H-y0,true,$('pPos').value/100);ctx.restore()}
 jmBox(60,270,960,top-50-270,'vid',[['तुमचा व्हिडिओ इथे ठेवा',54]],$('vPos').value/100,40,$('vSize').value/100);
 if(!fullB)jmBox(60,by2,960,1780-by2,two?'vid2':'photo',[[two?'दुसरा व्हिडिओ इथे ठेवा':'तुमचा फोटो इथे ठेवा',54]],$('v2Pos').value/100,20,$('v2Size').value/100);
 const hx=ease(t,.3,.5);ctx.save();ctx.translate((1-hx)*-W,0);ctx.fillStyle='#fff';ctx.fillRect(0,top,W,bandH);ctx.fillStyle=RED;ctx.fillRect(0,top,W,14);ctx.fillRect(0,top+bandH-14,W,14);
 ctx.textAlign='center';ctx.font=F(800,size);ctx.fillStyle=NAVY;ctx.lineWidth=size*.035;ctx.lineJoin='round';ctx.strokeStyle=NAVY;
-lines.forEach((l,i)=>{const y=top+48+size*.95+i*lh;ctx.strokeText(l,cx,y);ctx.fillText(l,cx,y)});ctx.restore();
+lines.forEach((l,i)=>{const y=top+48*f+size*.95+i*lh;ctx.strokeText(l,cx,y);ctx.fillText(l,cx,y)});ctx.restore();
 if($('breaking').checked)jmPill(cx,top,t,tick,44,80);
 const pl=($('place').value.trim()||'जळगाव'),loc=pl.includes('जळगाव')?pl:pl+', जळगाव';
 ctx.fillStyle=c1;ctx.beginPath();ctx.roundRect(60,1800,960,86,26);ctx.fill();ctx.fillStyle='#fff';ctx.font=F(800,44);ctx.textAlign='center';ctx.fillText(today()+'  |  '+loc,cx,1859);ctx.textAlign='left';
@@ -370,8 +376,9 @@ drawOutro(t,D)}
 
 function drawJM(t,tick,kind){const post=kind==='post',T=post?99:t,c1=$('c1').value,RED=$('c2').value,RI=onC(RED),NAVY='#06235A',cx=W/2;
 ctx.textBaseline='alphabetic';ctx.textAlign='left';ctx.filter='none';ctx.globalAlpha=1;
+const f=$('hSize').value/100,py=Math.round(H-(post?470:640)*f);
 const full=!post&&hasVid&&vid.readyState>=2&&vid.videoWidth/vid.videoHeight<.7&&$('vSize').value>=100;
-if(full){jmBg();const vp=$('vPos').value-50,z=$('vSize').value/100;fitImg(vid,vid.videoWidth,vid.videoHeight,-W*(z-1)/2,-H*(z-1)/2+(vp<0?vp*12.8:vp*6),W*z,H*z,true);const sh=ctx.createLinearGradient(0,0,0,560);sh.addColorStop(0,'rgba(0,20,80,.78)');sh.addColorStop(1,'rgba(0,20,80,0)');ctx.fillStyle=sh;ctx.fillRect(0,0,W,560)}else if(post&&$('pFull').checked&&photo){jmBg();const z=$('pSize').value/100,PH=880;ctx.save();ctx.beginPath();ctx.rect(0,0,W,PH);ctx.clip();fitImg(photo,photo.width,photo.height,W*(1-z)/2,PH*(1-z)/2,W*z,PH*z,true,$('pPos').value/100);ctx.restore();const sh=ctx.createLinearGradient(0,0,0,360);sh.addColorStop(0,'rgba(0,20,80,.78)');sh.addColorStop(1,'rgba(0,20,80,0)');ctx.fillStyle=sh;ctx.fillRect(0,0,W,360)}
+if(full){jmBg();const vp=$('vPos').value-50,z=$('vSize').value/100;fitImg(vid,vid.videoWidth,vid.videoHeight,-W*(z-1)/2,-H*(z-1)/2+(vp<0?vp*(H-py)/50:vp*6),W*z,H*z,true);const sh=ctx.createLinearGradient(0,0,0,560);sh.addColorStop(0,'rgba(0,20,80,.78)');sh.addColorStop(1,'rgba(0,20,80,0)');ctx.fillStyle=sh;ctx.fillRect(0,0,W,560)}else if(post&&$('pFull').checked&&photo){jmBg();const z=$('pSize').value/100,PH=py;ctx.save();ctx.beginPath();ctx.rect(0,0,W,PH);ctx.clip();fitImg(photo,photo.width,photo.height,W*(1-z)/2,PH*(1-z)/2,W*z,PH*z,true,$('pPos').value/100);ctx.restore();const sh=ctx.createLinearGradient(0,0,0,360);sh.addColorStop(0,'rgba(0,20,80,.78)');sh.addColorStop(1,'rgba(0,20,80,0)');ctx.fillStyle=sh;ctx.fillRect(0,0,W,360)}
 else jmBg();
 const fullP=post&&$('pFull').checked&&!!photo;
 jmLockup(T,post?{b:125,tw:600,u:150,m:208,ms:50,tg:268,ts:36,st:[[950,100,32]]}:{b:155,tw:700,u:186,m:252,ms:62,tg:322,ts:40,st:[[950,120,36],[120,330,26]]});
@@ -381,21 +388,21 @@ if(!post&&$('breaking').checked){const pb=ease(T,.15,.35),txt=$('pillTxt').value
  ctx.fillStyle=RED;ctx.beginPath();ctx.roundRect(0,0,pw,100,50);ctx.fill();
  ctx.fillStyle=RI;ctx.globalAlpha=pb*(.8+.2*Math.sin(tick*6));ctx.beginPath();ctx.arc(80,50,20,0,Math.PI*2);ctx.fill();ctx.globalAlpha=pb;ctx.fillText(txt,122,70);ctx.restore()}
 // media box
-const bx=60,bw=960,by=post?360:520,bh=post?460:690;
+const bx=60,bw=960,by=post?360:520,bh=py-(post?420:590);
 if(!full&&!fullP){if(post)jmBox(bx,by,bw,bh,'photo',[['तुमचा फोटो इथे ठेवा',60]],.5,0,$('pSize').value/100);
  else jmBox(bx,by,bw,bh,'vid',[['तुमचा फोटो / व्हिडिओ',64],['इथे ठेवा',50],['YOUR PHOTO / VIDEO HERE',30,'#7FA3E6']],$('vPos').value/100,40,$('vSize').value/100)}
 // white headline panel
-const py=post?880:1280,pe=ease(T,.25,.5);ctx.save();ctx.translate(0,(1-pe)*(H-py));
+const pe=ease(T,.25,.5);ctx.save();ctx.translate(0,(1-pe)*(H-py));
 ctx.fillStyle='#fff';ctx.fillRect(0,py,W,H-py);ctx.fillStyle=RED;ctx.fillRect(0,py,W,post?21:23);
 const pl=($('place').value.trim()||'जळगाव'),loc=pl.includes('जळगाव')?pl:pl+', जळगाव';
-let size=post?104:118,lines;do{ctx.font=F(800,size);lines=wrap($('headline').value||' ',960);size-=4}while(lines.length>2&&size>60);size+=4;
+const {size,lines}=jmFit(post?104:118,960,post?240:285,f);
 const lh=size*1.2,hl=(l,x,y)=>{ctx.lineWidth=size*.035;ctx.lineJoin='round';ctx.strokeStyle=NAVY;ctx.strokeText(l,x,y);ctx.fillText(l,x,y)};ctx.textAlign='center';ctx.fillStyle=NAVY;ctx.font=F(800,size);
-if(post){const first=1030-(lines.length-1)*lh/2;lines.forEach((l,i)=>hl(l,cx,first+i*lh));
- ctx.font=F(800,48);ctx.fillStyle=c1;ctx.fillText(today()+'  |  '+loc,cx,first+(lines.length-1)*lh+98);
- ctx.font=F(700,44);ctx.fillStyle='#6B7FA6';ctx.fillText($('handle').value,cx,H-95)}
-else{ctx.font=F(800,52);const lw=ctx.measureText(pl+' न्यूज').width+104;ctx.fillStyle=RED;ctx.beginPath();ctx.roundRect(60,1360,lw,100,50);ctx.fill();ctx.fillStyle=RI;ctx.textAlign='left';ctx.fillText(pl+' न्यूज',112,1428);
- ctx.textAlign='center';ctx.fillStyle=NAVY;ctx.font=F(800,size);const first=1637-(lines.length-1)*lh/2+size*.3;lines.forEach((l,i)=>hl(l,cx,first+i*lh));
- ctx.fillStyle=c1;ctx.beginPath();ctx.roundRect(60,1800,960,86,26);ctx.fill();ctx.fillStyle='#fff';ctx.font=F(800,44);ctx.fillText(today()+'  |  '+loc,cx,1859)}
+if(post){const first=py+150*f-(lines.length-1)*lh/2;lines.forEach((l,i)=>hl(l,cx,first+i*lh));
+ ctx.font=F(800,48*f);ctx.fillStyle=c1;ctx.fillText(today()+'  |  '+loc,cx,first+(lines.length-1)*lh+98*f);
+ ctx.font=F(700,44*f);ctx.fillStyle='#6B7FA6';ctx.fillText($('handle').value,cx,H-95*f)}
+else{ctx.font=F(800,52*f);const lw=ctx.measureText(pl+' न्यूज').width+104*f;ctx.fillStyle=RED;ctx.beginPath();ctx.roundRect(60,py+80*f,lw,100*f,50*f);ctx.fill();ctx.fillStyle=RI;ctx.textAlign='left';ctx.fillText(pl+' न्यूज',60+52*f,py+148*f);
+ ctx.textAlign='center';ctx.fillStyle=NAVY;ctx.font=F(800,size);const first=py+357*f-(lines.length-1)*lh/2+size*.3;lines.forEach((l,i)=>hl(l,cx,first+i*lh));
+ ctx.fillStyle=c1;ctx.beginPath();ctx.roundRect(60,py+520*f,960,86*f,26*f);ctx.fill();ctx.fillStyle='#fff';ctx.font=F(800,44*f);ctx.fillText(today()+'  |  '+loc,cx,py+579*f)}
 ctx.restore();ctx.textAlign='left'}
 
 // ---- photo post (4:5)
