@@ -452,7 +452,7 @@ if(playing||exporting){const D=dur();t=ready?now-t0:0;
  if(exporting)$('prog').style.width=Math.min(100,t/D*100)+'%';
  if(ready&&t>=D){stopRun();t=D}}
 else t=3;
-(mode==='reel'?draw:drawSplit)(t,now);requestAnimationFrame(frame)}
+(mode==='reel'?draw:drawSplit)(t,now);if(exporting&&mb)mbFrame(now);requestAnimationFrame(frame)}
 
 async function startMedia(){const id=++run;ready=false;graph();if(ac.state==='suspended')await ac.resume();vols();
 const two=mode==='dual';vid.loop=two||(hasAud&&$('lenMode').value==='auto');vid2.loop=two;
@@ -463,7 +463,7 @@ const ps=[];if(hasVid)ps.push(vid.play());if(two&&hasVid2)ps.push(vid2.play());i
 let rec=null,chunks=[];
 function stopRun(){run++;ready=false;vid.pause();vid2.pause();aud.pause();
 if(playing){playing=false;$('playBtn').textContent='▶ Preview with sound'}
-if(exporting){exporting=false;if(rec&&rec.state!=='inactive')rec.stop()}}
+if(exporting){exporting=false;if(mb)finishMp4();else if(rec&&rec.state!=='inactive')rec.stop()}}
 
 $('playBtn').onclick=async()=>{if(exporting)return;if(playing){stopRun();return}
 if(!hasVid&&!hasAud&&!(mode==='dual'&&hasVid2)){status('Add a clip first.');return}
@@ -472,8 +472,12 @@ graph();mon.gain.value=1;playing=true;$('playBtn').textContent='■ Stop';await 
 $('exportBtn').onclick=async()=>{if(exporting||playing)return;if(!hasVid){status('Add a video clip first.');return}
 if(mode==='dual'&&!hasVid2){status('Add the second video first.');return}
 if(mode==='split'&&!photo){status('Add a photo first.');return}
-if(!window.MediaRecorder||!cv.captureStream){status('This browser cannot record video. Use Chrome on Android or a computer.');return}
 graph();mon.gain.value=0;
+$('exportBtn').disabled=true;$('playBtn').disabled=true;status('Preparing MP4 export…');
+const M=await mbPrepare();
+if(M){await exportMp4(M);return}
+$('exportBtn').disabled=false;$('playBtn').disabled=false;
+if(!window.MediaRecorder||!cv.captureStream){status('This browser cannot record video. Use Chrome on Android or a computer.');return}
 const types=['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1.4d0028,mp4a.40.2','video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm'];
 const mime=types.find(m=>MediaRecorder.isTypeSupported(m))||'';outExt=mime.includes('mp4')?'mp4':'webm';
 const stream=new MediaStream([...cv.captureStream(30).getVideoTracks(),...dest.stream.getAudioTracks()]);
@@ -481,11 +485,57 @@ chunks=[];rec=new MediaRecorder(stream,{mimeType:mime||undefined,videoBitsPerSec
 rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
 rec.onstop=()=>{outBlob=new Blob(chunks,{type:mime||'video/webm'});$('outVid').onloadedmetadata=()=>{const v=$('outVid'),w=v.videoWidth,h=v.videoHeight;if(w&&h)status($('status').textContent+' Video size '+w+'×'+h+(h>w?' (9:16 vertical).':' — this is NOT vertical, please tell us which phone/browser you used.'))};$('outVid').src=URL.createObjectURL(outBlob);$('outWrap').style.display='block';
  $('exportBtn').disabled=false;$('playBtn').disabled=false;mon.gain.value=1;
- status('Done: '+(outBlob.size/1048576).toFixed(1)+' MB '+outExt.toUpperCase()+'.'+(outExt==='webm'?' This browser only makes WebM, which Instagram may not accept. Chrome on a computer or a recent Android phone gives MP4.':''));
+ const rm=(rec&&rec.mimeType)||mime||'',odd=outExt==='mp4'&&/vp8|vp9|av01|opus/i.test(rm);status('Done: '+(outBlob.size/1048576).toFixed(1)+' MB '+outExt.toUpperCase()+'.'+(outExt==='webm'?' This browser only makes WebM, which Instagram may not accept. Chrome on a computer or a recent Android phone gives MP4.':odd?' Warning: this browser saved the MP4 with unusual video or sound codecs ('+rm+'), so other phones or WhatsApp may not open it. Try Chrome on a recent Android phone or on a computer.':''));
  $('saveBtn').scrollIntoView({behavior:'smooth',block:'center'})};
 $('exportBtn').disabled=true;$('playBtn').disabled=true;$('outWrap').style.display='none';$('prog').style.width='0';
 status('Exporting… '+fmt(dur())+' reel. Keep this tab open in front.');
 try{if(!(await startMedia())){$('exportBtn').disabled=false;$('playBtn').disabled=false;status('Export cancelled. Press Export reel again.');return}rec.start(1000);exporting=true}catch(e){status('Export failed: '+e.message);$('exportBtn').disabled=false;$('playBtn').disabled=false}};
+
+// ---- proper MP4 export (H.264 + AAC, normal MP4 layout) with Mediabunny
+let mb=null,mbLoad={};
+function loadScript(src){return mbLoad[src]||(mbLoad[src]=new Promise((ok,no)=>{const e=document.createElement('script');e.src=src;e.onload=ok;e.onerror=()=>{delete mbLoad[src];no(new Error('load '+src))};document.head.appendChild(e)}))}
+async function mbPrepare(){
+ try{
+  if(!window.VideoEncoder||typeof MediaStreamTrackProcessor==='undefined'||!window.isSecureContext)return null;
+  await loadScript('/jalgaonmarket/mediabunny.min.js');const M=window.Mediabunny;if(!M)return null;
+  if(!(await M.canEncodeVideo('avc',{width:W,height:cv.height,bitrate:8e6})))return null;
+  if(!(await M.canEncodeAudio('aac'))){
+   await loadScript('/jalgaonmarket/mediabunny-aac-encoder.min.js');window.MediabunnyAacEncoder.registerAacEncoder();
+   if(!(await M.canEncodeAudio('aac')))return null}
+  return M}catch(e){return null}}
+async function exportMp4(M){
+ let out=null;
+ try{
+  out=new M.Output({format:new M.Mp4OutputFormat({fastStart:'in-memory'}),target:new M.BufferTarget()});
+  const vs=new M.CanvasSource(cv,{codec:'avc',bitrate:8e6});
+  const as=new M.MediaStreamAudioTrackSource(dest.stream.getAudioTracks()[0],{codec:'aac',bitrate:160e3});
+  out.addVideoTrack(vs,{frameRate:30});out.addAudioTrack(as);
+  $('outWrap').style.display='none';$('prog').style.width='0';
+  status('Exporting… '+fmt(dur())+' reel. Keep this tab open in front.');
+  if(!(await startMedia())){await out.cancel();$('exportBtn').disabled=false;$('playBtn').disabled=false;status('Export cancelled. Press Export reel again.');return}
+  await out.start();
+  mb={out,vs,base:performance.now()/1000,last:-1,busy:false,err:null};exporting=true
+ }catch(e){
+  mb=null;try{if(out)await out.cancel()}catch(_){}
+  stopRun();$('exportBtn').disabled=false;$('playBtn').disabled=false;mon.gain.value=1;status('Export failed: '+(e&&e.message||e))}}
+function mbFrame(now){const m=mb;if(!m||!ready)return;const slot=Math.round((now-m.base)*30);
+ if(m.busy||slot<0||slot<=m.last)return;
+ m.busy=true;m.last=slot;
+ m.vs.add(slot/30,1/30).then(()=>{m.busy=false}).catch(e=>{m.err=e;m.busy=false})}
+async function finishMp4(){
+ const m=mb;mb=null;if(!m)return;
+ try{
+  status('Finishing the MP4…');
+  await m.out.finalize();
+  const buf=m.out.target.buffer;if(!buf||!buf.byteLength)throw new Error('empty file');
+  outBlob=new Blob([buf],{type:'video/mp4'});outExt='mp4';
+  const v=$('outVid');v.onloadedmetadata=()=>{const w=v.videoWidth,h=v.videoHeight;if(w&&h)status($('status').textContent+' Video size '+w+'×'+h+(h>w?' (9:16 vertical).':' — this is NOT vertical, please tell us which phone/browser you used.'))};
+  v.src=URL.createObjectURL(outBlob);$('outWrap').style.display='block';
+  $('exportBtn').disabled=false;$('playBtn').disabled=false;mon.gain.value=1;
+  status('Done: '+(outBlob.size/1048576).toFixed(1)+' MB MP4 (H.264 video, AAC sound).');
+  $('saveBtn').scrollIntoView({behavior:'smooth',block:'center'})
+ }catch(e){try{await m.out.cancel()}catch(_){}
+  $('exportBtn').disabled=false;$('playBtn').disabled=false;mon.gain.value=1;status('Export failed: '+(e&&e.message||e))}}
 
 // ---- save
 let dl=null;
