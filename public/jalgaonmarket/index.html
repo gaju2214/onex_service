@@ -446,7 +446,7 @@ $('photoIn').onchange=e=>{const f=e.target.files[0];if(!f)return;const i=new Ima
 $('savePost').onclick=()=>{saveFile(canvasBlob(),'news-post-'+today().replace(/\//g,'-')+'.jpg',$('postNote'))};
 
 // ---- loop
-function frame(){if(mode==='post'){drawPost();requestAnimationFrame(frame);return}const now=performance.now()/1000;let t;
+function frame(){if(offline){requestAnimationFrame(frame);return}if(mode==='post'){drawPost();requestAnimationFrame(frame);return}const now=performance.now()/1000;let t;
 if(playing||exporting){const D=dur();t=ready?now-t0:0;
  if(ready&&hasVid&&hasAud&&$('lenMode').value==='auto'&&vid.ended){vid.currentTime=0;vid.play()}
  if(exporting)$('prog').style.width=Math.min(100,t/D*100)+'%';
@@ -492,7 +492,7 @@ status('Exporting… '+fmt(dur())+' reel. Keep this tab open in front.');
 try{if(!(await startMedia())){$('exportBtn').disabled=false;$('playBtn').disabled=false;status('Export cancelled. Press Export reel again.');return}rec.start(1000);exporting=true}catch(e){status('Export failed: '+e.message);$('exportBtn').disabled=false;$('playBtn').disabled=false}};
 
 // ---- proper MP4 export (H.264 + AAC, normal MP4 layout) with Mediabunny
-let mb=null,mbLoad={};
+let mb=null,mbLoad={},offline=false;
 function loadScript(src){return mbLoad[src]||(mbLoad[src]=new Promise((ok,no)=>{const e=document.createElement('script');e.src=src;e.onload=ok;e.onerror=()=>{delete mbLoad[src];no(new Error('load '+src))};document.head.appendChild(e)}))}
 async function mbPrepare(){
  try{
@@ -503,7 +503,56 @@ async function mbPrepare(){
    await loadScript('/jalgaonmarket/mediabunny-aac-encoder.min.js');window.MediabunnyAacEncoder.registerAacEncoder();
    if(!(await M.canEncodeAudio('aac')))return null}
   return M}catch(e){return null}}
+// Frame-exact export: every frame is drawn at its exact time (seek, draw, encode), so it does not depend on
+// the tab staying visible or on how fast the computer is. Sound is mixed offline from the original files.
+function seekEl(v,time){return new Promise(res=>{
+ if(!v.seeking&&Math.abs(v.currentTime-time)<0.0005){res();return}
+ let done=false;const fin=()=>{if(done)return;done=true;v.removeEventListener('seeked',fin);clearTimeout(to);res()};
+ const to=setTimeout(fin,4000);v.addEventListener('seeked',fin);v.currentTime=time})}
+function clipTime(v,t,loop){const d=v.duration;if(!isFinite(d)||d<=0)return 0;return loop?t%d:Math.min(t,Math.max(0,d-0.04))}
+async function mixAudio(D){
+ const SR=48000,off=new OfflineAudioContext(2,Math.max(1,Math.ceil(D*SR)),SR);let any=false,missed=0;
+ const add=async(el,vol,loop)=>{try{const ab=await (await fetch(el.src)).arrayBuffer();const buf=await off.decodeAudioData(ab);
+  const src=off.createBufferSource(),g=off.createGain();src.buffer=buf;src.loop=loop;g.gain.value=vol;src.connect(g);g.connect(off.destination);src.start(0);any=true}catch(e){missed++}};
+ const two=mode==='dual';
+ if(hasVid)await add(vid,+$('vVol').value,two||(hasAud&&$('lenMode').value==='auto'));
+ if(two&&hasVid2)await add(vid2,+$('v2Vol').value,true);
+ if(hasAud)await add(aud,+$('aVol').value,false);
+ return {buf:any?await off.startRendering():null,missed}}
+async function exportMp4Offline(M){
+ const FPS=30,D=dur(),N=Math.max(1,Math.round(D*FPS)),two=mode==='dual';
+ const loop1=two||(hasAud&&$('lenMode').value==='auto');
+ let out=null,started=false;
+ try{
+  status('Preparing sound…');$('prog').style.width='0';
+  const mix=await mixAudio(D);
+  out=new M.Output({format:new M.Mp4OutputFormat({fastStart:'in-memory'}),target:new M.BufferTarget()});
+  const vs=new M.CanvasSource(cv,{codec:'avc',bitrate:8e6});out.addVideoTrack(vs,{frameRate:FPS});
+  let as=null;if(mix.buf){as=new M.AudioBufferSource({codec:'aac',bitrate:160e3});out.addAudioTrack(as)}
+  offline=true;exporting=true;ready=false;vid.pause();vid2.pause();aud.pause();
+  await out.start();started=true;
+  if(as)await as.add(mix.buf);
+  const tStart=performance.now();let prev=Promise.resolve();
+  for(let n=0;n<N;n++){
+   const t=n/FPS;
+   const jobs=[];if(hasVid)jobs.push(seekEl(vid,clipTime(vid,t,loop1)));if(two&&hasVid2)jobs.push(seekEl(vid2,clipTime(vid2,t,true)));
+   await Promise.all(jobs);
+   (mode==='reel'?draw:drawSplit)(t,t);
+   await prev;
+   prev=vs.add(t,1/FPS);
+   if(n%6===0){$('prog').style.width=(n/N*100)+'%';const el=(performance.now()-tStart)/1000,eta=n>10?el/n*(N-n):0;status('Rendering… '+Math.round(n/N*100)+'%'+(eta>3?' (about '+Math.ceil(eta)+' s left)':'')+'. You can switch tabs, it keeps going.')}
+  }
+  await prev;$('prog').style.width='100%';
+  offline=false;exporting=false;
+  mb={out};
+  await finishMp4(mix.missed?' Note: the sound of '+(mix.missed>1?'some clips':'a clip')+' could not be read (or it has no sound), so it was left out.':'',!mix.buf);
+ }catch(e){
+  offline=false;exporting=false;mb=null;try{if(out)await out.cancel()}catch(_){}
+  throw e}}
 async function exportMp4(M){
+ try{await exportMp4Offline(M)}
+ catch(e){status('Frame-exact export failed ('+(e&&e.message||e)+'), using live recording instead…');await exportMp4Live(M)}}
+async function exportMp4Live(M){
  let out=null;
  try{
   out=new M.Output({format:new M.Mp4OutputFormat({fastStart:'in-memory'}),target:new M.BufferTarget()});
@@ -522,7 +571,7 @@ function mbFrame(now){const m=mb;if(!m||!ready)return;const slot=Math.round((now
  if(m.busy||slot<0||slot<=m.last)return;
  m.busy=true;m.last=slot;
  m.vs.add(slot/30,1/30).then(()=>{m.busy=false}).catch(e=>{m.err=e;m.busy=false})}
-async function finishMp4(){
+async function finishMp4(note='',silent=false){
  const m=mb;mb=null;if(!m)return;
  try{
   status('Finishing the MP4…');
@@ -532,7 +581,7 @@ async function finishMp4(){
   const v=$('outVid');v.onloadedmetadata=()=>{const w=v.videoWidth,h=v.videoHeight;if(w&&h)status($('status').textContent+' Video size '+w+'×'+h+(h>w?' (9:16 vertical).':' — this is NOT vertical, please tell us which phone/browser you used.'))};
   v.src=URL.createObjectURL(outBlob);$('outWrap').style.display='block';
   $('exportBtn').disabled=false;$('playBtn').disabled=false;mon.gain.value=1;
-  status('Done: '+(outBlob.size/1048576).toFixed(1)+' MB MP4 (H.264 video, AAC sound).');
+  status('Done: '+(outBlob.size/1048576).toFixed(1)+' MB MP4 (H.264 video'+(silent?', no sound':', AAC sound')+').'+note);
   $('saveBtn').scrollIntoView({behavior:'smooth',block:'center'})
  }catch(e){try{await m.out.cancel()}catch(_){}
   $('exportBtn').disabled=false;$('playBtn').disabled=false;mon.gain.value=1;status('Export failed: '+(e&&e.message||e))}}
