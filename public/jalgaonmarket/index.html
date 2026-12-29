@@ -155,7 +155,7 @@ input[type=range]{width:100%;margin-top:8px;accent-color:var(--red)}
 <script>
 {
 const $=id=>document.getElementById(id);
-const cv=$('cv'),ctx=cv.getContext('2d'),W=1080;let H=1920,mode='reel',photo=null;
+let cv=$('cv'),ctx=cv.getContext('2d');const W=1080;let H=1920,mode='reel',photo=null;
 const vid=document.createElement('video');vid.playsInline=true;vid.preload='auto';
 const vid2=document.createElement('video');vid2.playsInline=true;vid2.preload='auto';let hasVid2=false;
 const aud=document.createElement('audio');aud.preload='auto';
@@ -523,30 +523,36 @@ async function exportMp4Offline(M){
  const FPS=30,D=dur(),N=Math.max(1,Math.round(D*FPS)),two=mode==='dual';
  const loop1=two||(hasAud&&$('lenMode').value==='auto');
  let out=null,started=false;
+ const mainCv=cv,mainCtx=ctx;
  try{
   status('Preparing sound…');$('prog').style.width='0';
   const mix=await mixAudio(D);
   out=new M.Output({format:new M.Mp4OutputFormat({fastStart:'in-memory'}),target:new M.BufferTarget()});
-  const vs=new M.CanvasSource(cv,{codec:'avc',bitrate:8e6});out.addVideoTrack(vs,{frameRate:FPS});
+  // Draw the export on its own CPU-backed canvas, one frame at a time. Reading a GPU-accelerated canvas while the next
+  // frame is already being drawn can give black tiles on some graphics chips (seen as black sparkles in the file).
+  const xc=document.createElement('canvas');xc.width=W;xc.height=H;xc.setAttribute('lang','mr');
+  cv=xc;ctx=xc.getContext('2d',{willReadFrequently:true});
+  const vs=new M.CanvasSource(xc,{codec:'avc',bitrate:8e6});out.addVideoTrack(vs,{frameRate:FPS});
   let as=null;if(mix.buf){as=new M.AudioBufferSource({codec:'aac',bitrate:160e3});out.addAudioTrack(as)}
   offline=true;exporting=true;ready=false;vid.pause();vid2.pause();aud.pause();
   await out.start();started=true;
   if(as)await as.add(mix.buf);
-  const tStart=performance.now();let prev=Promise.resolve();
+  const tStart=performance.now();
   for(let n=0;n<N;n++){
    const t=n/FPS;
    const jobs=[];if(hasVid)jobs.push(seekEl(vid,clipTime(vid,t,loop1)));if(two&&hasVid2)jobs.push(seekEl(vid2,clipTime(vid2,t,true)));
    await Promise.all(jobs);
    (mode==='reel'?draw:drawSplit)(t,t);
-   await prev;
-   prev=vs.add(t,1/FPS);
+   await vs.add(t,1/FPS);
    if(n%6===0){$('prog').style.width=(n/N*100)+'%';const el=(performance.now()-tStart)/1000,eta=n>10?el/n*(N-n):0;status('Rendering… '+Math.round(n/N*100)+'%'+(eta>3?' (about '+Math.ceil(eta)+' s left)':'')+'. You can switch tabs, it keeps going.')}
   }
-  await prev;$('prog').style.width='100%';
+  $('prog').style.width='100%';
+  cv=mainCv;ctx=mainCtx;
   offline=false;exporting=false;
   mb={out};
   await finishMp4(mix.missed?' Note: the sound of '+(mix.missed>1?'some clips':'a clip')+' could not be read (or it has no sound), so it was left out.':'',!mix.buf);
  }catch(e){
+  cv=mainCv;ctx=mainCtx;
   offline=false;exporting=false;mb=null;try{if(out)await out.cancel()}catch(_){}
   throw e}}
 async function exportMp4(M){
