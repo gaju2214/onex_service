@@ -1,0 +1,5 @@
+{
+  "rewrites": [
+    { "source": "/jalgaonmarket-react", "destination": "/index.html" }
+  ]
+}

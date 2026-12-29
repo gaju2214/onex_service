@@ -1,0 +1,49 @@
+/* Scoped copy of the styles from public/jalgaonmarket/index.html: every rule lives under .jm-root so nothing leaks into the rest of the site. */
+.jm-root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f0f10);--ink:light-dark(#141414,#f1f1f1);--mut:light-dark(#5c5c5c,#a9a9a9);--line:light-dark(#e3e3e3,#2a2a2c);--field:light-dark(#f6f6f6,#1a1a1c);--red:#0149c9}
+:root[data-theme=light] .jm-root{color-scheme:light}
+:root[data-theme=dark] .jm-root{color-scheme:dark}
+.jm-root,.jm-root *{box-sizing:border-box;min-width:0}
+.jm-root{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Mukta,"Noto Sans Devanagari",system-ui,sans-serif;overflow-x:clip}
+.jm-root h1,.jm-root h2{margin:0;line-height:1.1}
+.jm-root button,.jm-root input,.jm-root textarea,.jm-root select{font:inherit;color:inherit}
+.jm-root :focus-visible{outline:3px solid var(--red);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.jm-root,.jm-root *,.jm-root *::before,.jm-root *::after{animation:none!important;transition:none!important}}
+.jm-root header{background:var(--red);color:#fff;padding:18px 20px}
+.jm-root header div{max-width:1240px;margin:auto;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline}
+.jm-root header h1{font-size:34px;font-weight:800}
+.jm-root header p{margin:0;opacity:.9}
+.jm-root main{max-width:1240px;margin:auto;padding:20px 16px 60px;display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:820px){.jm-root main{grid-template-columns:minmax(0,1fr)}}
+.jm-root .stage{position:sticky;top:16px}
+@media(max-width:820px){.jm-root .stage{position:static}}
+.jm-root canvas{display:block;width:100%;max-width:420px;aspect-ratio:9/16;height:auto;margin:auto;background:#111;border-radius:14px}
+.jm-root .row{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.jm-root .btn{min-height:46px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--field);cursor:pointer;font-weight:600}
+.jm-root .btn.go{background:var(--red);border-color:var(--red);color:#fff;flex:1}
+.jm-root .btn:disabled{opacity:.5;cursor:default}
+.jm-root .bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:12px}
+.jm-root .bar i{display:block;height:100%;width:0;background:var(--red)}
+.jm-root #status{margin:8px 0 0;color:var(--mut);font-size:14px}
+.jm-root #outWrap{display:none;margin-top:14px}
+.jm-root .tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;max-width:420px;margin-inline:auto}
+.jm-root .tab{flex:1 1 40%;min-height:46px;border-radius:10px;border:1px solid var(--line);background:var(--field);font-weight:700;cursor:pointer}
+.jm-root .tab.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.jm-root .hide,.jm-root .lk{display:none!important}
+.jm-root #outWrap video{width:100%;max-width:420px;border-radius:12px;display:block;margin:auto}
+.jm-root .panel{border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:18px}
+.jm-root .panel h2{font-size:22px;margin-bottom:4px}
+.jm-root .panel>p{margin:0 0 12px;color:var(--mut);font-size:14px}
+.jm-root .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px}
+@media(max-width:520px){.jm-root .grid{grid-template-columns:minmax(0,1fr)}}
+.jm-root .full{grid-column:1/-1}
+.jm-root label{display:block;font-size:14px;font-weight:600}
+.jm-root input[type=text],.jm-root textarea,.jm-root select{display:block;width:100%;margin-top:4px;padding:10px 12px;font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--field)}
+.jm-root textarea{resize:vertical;min-height:84px}
+.jm-root input[type=file]{display:block;width:100%;margin-top:6px;font-size:14px}
+.jm-root input[type=color]{display:block;width:100%;height:44px;margin-top:4px;border:1px solid var(--line);border-radius:10px;background:var(--field);padding:4px}
+.jm-root input[type=range]{width:100%;margin-top:8px;accent-color:var(--red)}
+.jm-root .chk{display:flex;gap:10px;align-items:center;font-weight:600;min-height:44px}
+.jm-root .chk input{width:22px;height:22px;accent-color:var(--red)}
+.jm-root #caption{min-height:150px}
+.jm-root .small{font-size:13px;color:var(--mut);margin:6px 0 0}
+.jm-root{min-height:100vh}

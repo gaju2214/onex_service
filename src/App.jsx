@@ -1,5 +1,5 @@
 import { Suspense, lazy } from "react"
-import { Routes, Route } from "react-router-dom"
+import { Routes, Route, useLocation } from "react-router-dom"
 import { FloatingStickers } from "./Components/FloatingStickers"
 import { Footer } from "./Components/footer"
 import { Navbar } from "./Components/navbar"
@@ -29,6 +29,7 @@ const CategoriesPage = lazy(() => import("./Pages/CategoriesPage").then((m) => (
 const CaseStudiesPage = lazy(() => import("./Pages/CaseStudiesPage").then((m) => ({ default: m.CaseStudiesPage })))
 const CaseStudyDetailPage = lazy(() => import("./Pages/CaseStudyDetailPage").then((m) => ({ default: m.CaseStudyDetailPage })))
 const InsightsPage = lazy(() => import("./Pages/InsightsPage").then((m) => ({ default: m.InsightsPage })))
+const JalgaonMarketPage = lazy(() => import("./Pages/JalgaonMarket/JalgaonMarketPage"))
 const InsightDetailPage = lazy(() => import("./Pages/InsightDetailPage").then((m) => ({ default: m.InsightDetailPage })))
 
 function PageFallback() {
@@ -40,6 +41,15 @@ function PageFallback() {
 }
 
 function App() {
+  const { pathname } = useLocation()
+  // The reel maker is a standalone tool: no site navbar, footer or floating buttons.
+  if (pathname === "/jalgaonmarket-react" || pathname === "/jalgaonmarket-react/") {
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <JalgaonMarketPage />
+      </Suspense>
+    )
+  }
   return (
     <ThemeProvider>
       <ScrollToTop />
